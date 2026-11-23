@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSphere — لوحة التحكم</title>
+<style>
+  :root {
+    --bg: #0a0f1c;
+    --bg-soft: #101828;
+    --panel: #131d31;
+    --panel-2: #0e1728;
+    --line: #21304d;
+    --text: #e8eefc;
+    --muted: #8ea0c0;
+    --accent: #35d6a4;
+    --accent-soft: rgba(53, 214, 164, .14);
+    --blue: #7dd3fc;
+    --warn: #f6b26b;
+    --danger: #ff6b81;
+    --radius: 14px;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(53, 214, 164, .10), transparent 60%),
+      radial-gradient(700px 400px at 5% 0%, rgba(125, 211, 252, .10), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    flex-wrap: wrap;
+    padding: 22px 28px 6px;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .orb {
+    width: 46px; height: 46px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 30%, #5ce7bd, #0f7f66 70%);
+    box-shadow: 0 0 0 1px rgba(53,214,164,.45), 0 0 26px rgba(53,214,164,.35);
+    font-size: 20px; color: #04231b;
+  }
+  h1 { margin: 0; font-size: 20px; letter-spacing: .3px; }
+  .brand p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--panel-2);
+    font-size: 12.5px; color: var(--muted); white-space: nowrap;
+  }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .pill.idle .dot { background: var(--muted); }
+  .pill.listening { border-color: rgba(53,214,164,.5); color: var(--accent); background: var(--accent-soft); }
+  .pill.listening .dot { background: var(--accent); animation: pulse 1.4s infinite; }
+  .pill.executing { border-color: rgba(125,211,252,.5); color: var(--blue); }
+  .pill.executing .dot { background: var(--blue); animation: pulse 1s infinite; }
+  .pill.live { color: var(--warn); border-color: rgba(246,178,107,.45); }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+
+  main { padding: 10px 28px 40px; max-width: 1240px; margin: 0 auto; display: grid; gap: 14px; }
+  .panel {
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .panel h2 {
+    margin: 0 0 10px; font-size: 12.5px; font-weight: 600;
+    letter-spacing: .6px; text-transform: uppercase; color: var(--muted);
+  }
+
+  /* stage strip */
+  .stages { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .stage {
+    flex: 1 1 130px; min-width: 120px;
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 11px; border-radius: 10px;
+    border: 1px dashed var(--line); background: rgba(255,255,255,.015);
+    color: var(--muted); font-size: 12.5px;
+  }
+  .stage b { font-family: var(--mono); font-size: 11px; opacity: .7; }
+  .stage.done { border-style: solid; border-color: rgba(53,214,164,.4); color: var(--accent); background: var(--accent-soft); }
+  .stage.active { border-style: solid; border-color: rgba(125,211,252,.5); color: var(--blue); }
+  .stage .tick { margin-inline-start: auto; opacity: .8; }
+
+  /* input */
+  form { display: flex; gap: 10px; flex-wrap: wrap; }
+  input[type=text] {
+    flex: 1 1 320px; min-width: 220px;
+    padding: 12px 14px; border-radius: 10px;
+    border: 1px solid var(--line); background: #0a1222; color: var(--text);
+    font-family: var(--mono); font-size: 14px;
+  }
+  input[type=text]:focus { outline: 2px solid rgba(53,214,164,.45); outline-offset: 1px; }
+  button {
+    padding: 11px 18px; border-radius: 10px; cursor: pointer;
+    border: 1px solid rgba(53,214,164,.45);
+    background: var(--accent-soft); color: var(--accent);
+    font-family: inherit; font-size: 14px; font-weight: 600;
+    transition: transform .05s ease, background .15s ease;
+  }
+  button:hover { background: rgba(53,214,164,.24); }
+  button:active { transform: translateY(1px); }
+  button.ghost { border-color: var(--line); background: transparent; color: var(--muted); }
+  button.ghost:hover { color: var(--text); background: rgba(255,255,255,.05); }
+  button.danger { border-color: rgba(255,107,129,.5); background: rgba(255,107,129,.12); color: var(--danger); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #mic.on { border-color: var(--accent); color: #04231b; background: var(--accent); }
+
+  .heard {
+    margin-top: 12px; padding: 10px 13px; border-radius: 10px;
+    background: #0a1222; border: 1px solid var(--line);
+    font-size: 14.5px; color: var(--text); min-height: 44px;
+  }
+  .heard .lbl { color: var(--muted); font-size: 12px; display: block; margin-bottom: 2px; }
+
+  /* pending confirmation */
+  .pending { border-color: rgba(255,107,129,.45); background: linear-gradient(180deg, #1d1524, #15101c); }
+  .pending .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .risk {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .5px;
+    padding: 2px 8px; border-radius: 6px;
+    border: 1px solid rgba(255,107,129,.5); color: var(--danger);
+  }
+
+  /* current + history */
+  .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 14px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+
+  .kv { display: grid; grid-template-columns: 84px 1fr; gap: 6px 12px; align-items: start; }
+  .kv dt { color: var(--muted); font-size: 12.5px; }
+  .kv dd { margin: 0; min-width: 0; }
+  .intent {
+    display: inline-block; font-family: var(--mono); font-size: 12px;
+    padding: 2px 9px; border-radius: 6px;
+    background: rgba(125,211,252,.14); color: var(--blue);
+    border: 1px solid rgba(125,211,252,.3);
+    direction: ltr;
+  }
+  .slots { display: flex; gap: 6px; flex-wrap: wrap; }
+  .slot {
+    font-family: var(--mono); font-size: 11.5px; padding: 1px 7px; border-radius: 6px;
+    background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--muted);
+    direction: ltr;
+  }
+  code.cmd, pre {
+    display: block; margin: 0; padding: 10px 12px; border-radius: 9px;
+    background: #060c17; border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 13px; color: #c9f7e7;
+    direction: ltr; text-align: left; white-space: pre-wrap; word-break: break-word;
+    max-height: 240px; overflow: auto;
+  }
+  pre.err { color: #ffc2cb; border-color: rgba(255,107,129,.35); }
+  .message {
+    white-space: pre-wrap; word-break: break-word;
+    padding: 10px 12px; border-radius: 9px;
+    border: 1px solid var(--line); background: rgba(255,255,255,.02);
+  }
+  .empty { color: var(--muted); font-size: 13px; }
+
+  #history { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 560px; overflow: auto; }
+  .entry {
+    border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.02);
+  }
+  .entry summary {
+    display: flex; gap: 9px; align-items: baseline; flex-wrap: wrap;
+    padding: 9px 12px; cursor: pointer; list-style: none;
+  }
+  .entry summary::-webkit-details-marker { display: none; }
+  .entry .time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .entry .say { font-size: 13.5px; flex: 1 1 160px; min-width: 0; }
+  .entry .body { padding: 0 12px 12px; display: grid; gap: 8px; }
+  .status {
+    width: 9px; height: 9px; border-radius: 50%; flex: none; align-self: center;
+    background: var(--muted);
+  }
+  .status.ok { background: var(--accent); }
+  .status.failed { background: var(--danger); }
+  .status.cancelled { background: var(--warn); }
+  .status.unknown { background: var(--muted); }
+  .src { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+
+  #toast {
+    position: fixed; inset-inline: 0; bottom: 18px; margin: 0 auto;
+    width: max-content; max-width: min(92vw, 560px);
+    padding: 10px 16px; border-radius: 10px;
+    background: #2a1420; border: 1px solid rgba(255,107,129,.5); color: #ffd7dd;
+    font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity .2s ease;
+    z-index: 9;
+  }
+  #toast.show { opacity: 1; }
+  .footer { color: var(--muted); font-size: 12px; text-align: center; padding-top: 4px; }
+  .footer code { font-family: var(--mono); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="orb" aria-hidden="true">◉</div>
+    <div>
+      <h1>OSphere</h1>
+      <p>Sound Operating System — لوحة التحكم الحيّة</p>
+    </div>
+  </div>
+  <div class="meta">
+    <span class="pill" id="conn"><span class="dot"></span><span id="conn-text">يتصل…</span></span>
+    <span class="pill idle" id="state"><span class="dot"></span><span id="state-text">جاهز</span></span>
+    <span class="pill" id="mode"><span class="dot"></span><span id="mode-text">…</span></span>
+  </div>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>خط سير الأمر</h2>
+    <div class="stages">
+      <div class="stage" id="s-voice"><b>1</b><span>الصوت</span><span class="tick"></span></div>
+      <div class="stage" id="s-text"><b>2</b><span>تحويل لنص</span><span class="tick"></span></div>
+      <div class="stage" id="s-intent"><b>3</b><span>فهم النية</span><span class="tick"></span></div>
+      <div class="stage" id="s-command"><b>4</b><span>بناء الأمر</span><span class="tick"></span></div>
+      <div class="stage" id="s-run"><b>5</b><span>التنفيذ</span><span class="tick"></span></div>
+      <div class="stage" id="s-feedback"><b>6</b><span>النتيجة</span><span class="tick"></span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>الأمر</h2>
+    <form id="ask" autocomplete="off">
+      <input id="text" type="text" dir="ltr" placeholder="open firefox · create a folder called Projects · اعرض الملفات"
+             aria-label="اكتب أمر أو استخدم الميكروفون">
+      <button type="submit" id="send">تنفيذ</button>
+      <button type="button" class="ghost" id="mic" title="تشغيل الاستماع بالميكروفون">🎤 استماع</button>
+    </form>
+    <div class="heard" aria-live="polite">
+      <span class="lbl">آخر ما سمعه OSphere</span>
+      <span id="heard-text" class="empty" dir="auto">لسه مفيش كلام…</span>
+    </div>
+  </section>
+
+  <section class="panel pending" id="pending" hidden>
+    <h2>⚠️ تأكيد مطلوب</h2>
+    <div id="pending-text"></div>
+    <div class="row">
+      <code class="cmd" id="pending-cmd" style="flex:1 1 100%"></code>
+    </div>
+    <div class="row">
+      <button class="danger" id="approve">تنفيذ على مسؤوليتي</button>
+      <button class="ghost" id="reject">إلغاء</button>
+      <span class="empty" style="font-size:12px">الطلب ده بينتهي بعد دقيقتين لو محدش رد.</span>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>آخر أمر</h2>
+      <div id="current" class="empty">لسه مفيش أوامر. اكتب أمر أو اضغط 🎤.</div>
+    </section>
+
+    <section class="panel">
+      <h2>السجل</h2>
+      <ul id="history"></ul>
+      <p class="empty" id="history-empty">كل أمر هيتسجل هنا مع النية والأمر والنتيجة.</p>
+    </section>
+  </div>
+
+  <p class="footer">OSphere <span id="version"></span> · Sandbox: <code id="sandbox">…</code></p>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="sr" id="sr-live" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const state = { seen: new Set(), pendingToken: null, listening: false, connected: false };
+  // Messages from the pipeline are English; let each block pick its own direction.
+
+  // -- tiny rendering helpers ---------------------------------------------
+  function text(value) {
+    return value === null || value === undefined ? "" : String(value);
+  }
+
+  function node(tag, className, content) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (content !== undefined && content !== null) el.textContent = text(content);
+    return el;
+  }
+
+  function timeOf(ts) {
+    try {
+      return new Date(ts * 1000).toLocaleTimeString("en-GB", { hour12: false });
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function toast(message) {
+    const box = $("toast");
+    box.textContent = message;
+    box.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => box.classList.remove("show"), 4500);
+  }
+
+  function announce(message) {
+    $("sr-live").textContent = message;
+  }
+
+  // -- status -------------------------------------------------------------
+  const STATUS_LABELS = {
+    idle: "جاهز",
+    listening: "بيسمع…",
+    executing: "بينفّذ…",
+    error: "خطأ"
+  };
+
+  function setStatus(status, detail) {
+    const pill = $("state");
+    pill.className = "pill " + (status === "listening" ? "listening" : status === "executing" ? "executing" : "idle");
+    $("state-text").textContent = STATUS_LABELS[status] || status;
+    pill.title = detail || "";
+  }
+
+  function setConnection(ok) {
+    state.connected = ok;
+    $("conn").className = "pill " + (ok ? "listening" : "");
+    $("conn-text").textContent = ok ? "متصل" : "انقطع الاتصال — بيحاول تاني…";
+  }
+
+  function setMode(dryRun) {
+    $("mode").className = "pill " + (dryRun ? "live" : "");
+    $("mode-text").textContent = dryRun ? "DRY RUN — بدون تنفيذ" : "LIVE — تنفيذ حقيقي";
+  }
+
+  function setListening(on) {
+    state.listening = on;
+    const mic = $("mic");
+    mic.classList.toggle("on", on);
+    mic.textContent = on ? "⏹ إيقاف" : "🎤 استماع";
+    mic.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+
+  // -- stage strip --------------------------------------------------------
+  const STAGES = ["s-voice", "s-text", "s-intent", "s-command", "s-run", "s-feedback"];
+
+  function clearStages() {
+    STAGES.forEach((id) => {
+      const el = $(id);
+      el.classList.remove("done", "active");
+      el.querySelector(".tick").textContent = "";
+    });
+  }
+
+  function markStages(turn) {
+    clearStages();
+    const reached = [];
+    reached.push("s-voice", "s-text");
+    const understanding = turn.understanding || {};
+    if (understanding.intent && understanding.intent !== "UNKNOWN") reached.push("s-intent");
+    if (turn.command) reached.push("s-command");
+    if (turn.result) reached.push("s-run");
+    if (turn.message) reached.push("s-feedback");
+    reached.forEach((id) => {
+      $(id).classList.add("done");
+      $(id).querySelector(".tick").textContent = "✓";
+    });
+    if (turn.error || turn.cancelled) {
+      const last = reached[reached.length - 1];
+      $(last).classList.remove("done");
+      $(last).classList.add("active");
+    }
+  }
+
+  // -- turn rendering -----------------------------------------------------
+  function intentBadge(understanding) {
+    const intent = (understanding && understanding.intent) || "UNKNOWN";
+    const confidence = understanding && typeof understanding.confidence === "number"
+      ? Math.round(understanding.confidence * 100) + "%"
+      : "";
+    const source = understanding && understanding.source ? understanding.source : "";
+    const badge = node("span", "intent", intent);
+    badge.title = [confidence ? "confidence " + confidence : "", source ? "via " + source : ""]
+      .filter(Boolean).join(" · ");
+    return badge;
+  }
+
+  function slotsRow(slots) {
+    const keys = Object.keys(slots || {});
+    if (!keys.length) return null;
+    const wrap = node("div", "slots");
+    keys.forEach((key) => wrap.appendChild(node("span", "slot", key + " = " + text(slots[key]))));
+    return wrap;
+  }
+
+  function resultBlock(result) {
+    if (!result) return null;
+    // A dry run already shows the command inside the reply - don't repeat it.
+    if (result.dry_run) return null;
+    const body = result.ok ? (result.stdout || "") : (result.error || result.stderr || "");
+    if (!body && result.ok) return null;
+    const pre = node("pre", result.ok ? "" : "err", body || "no output");
+    pre.dir = "auto";
+    return pre;
+  }
+
+  function renderCurrent(turn) {
+    const host = $("current");
+    host.className = "";
+    host.textContent = "";
+
+    const dl = node("dl", "kv");
+    const add = (label, valueNode) => {
+      dl.appendChild(node("dt", "", label));
+      const dd = node("dd");
+      dd.appendChild(valueNode);
+      dl.appendChild(dd);
+    };
+
+    const said = node("span", "", "«" + text(turn.transcript) + "»");
+    said.dir = "auto";
+    add("قال", said);
+    add("النية", intentBadge(turn.understanding));
+    const slots = slotsRow(turn.understanding && turn.understanding.slots);
+    if (slots) add("المتغيرات", slots);
+    if (turn.command) {
+      const cmd = node("code", "cmd", turn.command.preview);
+      cmd.title = turn.command.description + " · risk: " + turn.command.risk;
+      add("الأمر", cmd);
+    }
+    if (turn.message) {
+      const msg = node("div", "message", turn.message);
+      msg.dir = "auto";
+      add("الرد", msg);
+    }
+    host.appendChild(dl);
+
+    const output = resultBlock(turn.result);
+    if (output) {
+      host.appendChild(node("h2", "", "مخرجات التنفيذ"));
+      host.appendChild(output);
+    }
+  }
+
+  function renderHistoryItem(record) {
+    const turn = record.turn || {};
+    const details = node("details", "entry");
+    const summary = node("summary");
+    summary.appendChild(node("span", "status " + record.status, ""));
+    summary.appendChild(node("span", "time", timeOf(record.ts)));
+    const say = node("span", "say", "«" + text(turn.transcript) + "»");
+    say.dir = "auto";
+    summary.appendChild(say);
+    summary.appendChild(intentBadge(turn.understanding));
+    summary.appendChild(node("span", "src", record.source));
+    details.appendChild(summary);
+
+    const body = node("div", "body");
+    if (turn.command) {
+      const cmd = node("code", "cmd", turn.command.preview);
+      cmd.title = turn.command.description;
+      body.appendChild(cmd);
+    }
+    if (turn.message) {
+      const msg = node("div", "message", turn.message);
+      msg.dir = "auto";
+      body.appendChild(msg);
+    }
+    const output = resultBlock(turn.result);
+    if (output) body.appendChild(output);
+    details.appendChild(body);
+    return details;
+  }
+
+  function upsert(record) {
+    if (!record || state.seen.has(record.id)) return false;
+    state.seen.add(record.id);
+    $("history-empty").hidden = true;
+    $("history").prepend(renderHistoryItem(record));
+    while ($("history").children.length > 100) {
+      $("history").lastElementChild.remove();
+    }
+    return true;
+  }
+
+  function loadHistory(turns) {
+    $("history").textContent = "";
+    state.seen.clear();
+    (turns || []).forEach(upsert);
+    $("history-empty").hidden = Boolean(turns && turns.length);
+    const last = (turns || [])[turns.length - 1];
+    if (last && last.turn) {
+      renderCurrent(last.turn);
+      markStages(last.turn);
+    }
+  }
+
+  // -- pending confirmation ----------------------------------------------
+  function showPending(pending) {
+    if (!pending || !pending.turn) return;
+    state.pendingToken = pending.token;
+    const turn = pending.turn;
+    const cmd = (turn.command || {}).preview || "";
+    const desc = (turn.command || {}).description || "أمر خطير";
+    const risk = (turn.command || {}).risk || "";
+
+    const host = $("pending-text");
+    host.textContent = "";
+    host.appendChild(node("div", "", "الطلب: " + desc));
+    const transcript = node("div", "empty", "«" + text(turn.transcript) + "»");
+    transcript.dir = "auto";
+    host.appendChild(transcript);
+    if (risk) host.appendChild(node("span", "risk", risk));
+    $("pending-cmd").textContent = cmd;
+    $("pending").hidden = false;
+    // Stages 1-4 are already done: the command is built and waiting for a human.
+    markStages(turn);
+    announce("تأكيد مطلوب: " + desc);
+  }
+
+  function hidePending(token) {
+    if (token && state.pendingToken && token !== state.pendingToken) return;
+    state.pendingToken = null;
+    $("pending").hidden = true;
+  }
+
+  async function answerPending(approve) {
+    if (!state.pendingToken) return;
+    const token = state.pendingToken;
+    $("approve").disabled = true;
+    $("reject").disabled = true;
+    try {
+      const response = await fetch("/api/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: token, approve: approve })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || ("HTTP " + response.status));
+      hidePending(token);
+    } catch (err) {
+      toast("مش قادر أرد على التأكيد: " + err.message);
+    } finally {
+      $("approve").disabled = false;
+      $("reject").disabled = false;
+    }
+  }
+
+  // -- command submission -------------------------------------------------
+  async function submitText(raw) {
+    const value = (raw || "").trim();
+    if (!value) return;
+    $("heard-text").textContent = value;
+    $("heard-text").classList.remove("empty");
+    clearStages();
+    ["s-voice", "s-text"].forEach((id) => $(id).classList.add("active"));
+
+    try {
+      const response = await fetch("/api/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: value })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || ("HTTP " + response.status));
+      if (body.pending) showPending(body.pending);
+    } catch (err) {
+      toast("الأمر مابعتش: " + err.message);
+    }
+  }
+
+  async function toggleVoice() {
+    const action = state.listening ? "stop" : "start";
+    try {
+      const response = await fetch("/api/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: action })
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || ("HTTP " + response.status));
+      setListening(action === "start");
+    } catch (err) {
+      toast("الميكروفون مش متاح: " + err.message);
+    }
+  }
+
+  // -- event handling -----------------------------------------------------
+  function handle(event) {
+    switch (event.type) {
+      case "hello":
+        setMode(Boolean(event.dry_run));
+        $("version").textContent = event.version || "";
+        $("sandbox").textContent = event.sandbox || "";
+        setStatus(event.status || "idle", event.detail);
+        setListening(Boolean(event.listening));
+        loadHistory(event.turns);
+        if (event.pending && event.pending.length) showPending(event.pending[0]);
+        else hidePending();
+        break;
+
+      case "heard":
+        $("heard-text").textContent = event.transcript || "";
+        $("heard-text").classList.remove("empty");
+        clearStages();
+        $(event.source === "voice" ? "s-voice" : "s-text").classList.add("active");
+        announce("سمعت: " + event.transcript);
+        break;
+
+      case "turn":
+        if (upsert(event.record)) {
+          renderCurrent(event.record.turn || {});
+          markStages(event.record.turn || {});
+          announce(event.record.turn && event.record.turn.message);
+        }
+        break;
+
+      case "pending":
+        showPending(event.pending);
+        break;
+
+      case "resolved":
+        hidePending(event.token);
+        break;
+
+      case "status":
+        setStatus(event.status, event.detail);
+        break;
+
+      case "voice":
+        setListening(Boolean(event.listening));
+        break;
+
+      case "error":
+        toast(event.message || "حصل خطأ");
+        break;
+    }
+  }
+
+  function connect() {
+    const source = new EventSource("/api/events");
+    source.onopen = () => setConnection(true);
+    source.onerror = () => setConnection(false);
+    source.onmessage = (message) => {
+      let event;
+      try {
+        event = JSON.parse(message.data);
+      } catch (err) {
+        return;
+      }
+      if (event.type === "bye") {
+        source.close();
+        setConnection(false);
+        return;
+      }
+      handle(event);
+    };
+  }
+
+  // -- wiring -------------------------------------------------------------
+  $("ask").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = $("text");
+    submitText(input.value);
+    input.value = "";
+  });
+  $("mic").addEventListener("click", toggleVoice);
+  $("approve").addEventListener("click", () => answerPending(true));
+  $("reject").addEventListener("click", () => answerPending(false));
+
+  connect();
+})();
+</script>
+</body>
+</html>
