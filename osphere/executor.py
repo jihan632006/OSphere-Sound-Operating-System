@@ -79,15 +79,20 @@ class CommandExecutor:
 
     # -- internals ---------------------------------------------------------
     def _run_foreground(self, spec: CommandSpec) -> ExecutionResult:
+        # ``input=`` opens the stdin pipe for us; passing stdin=DEVNULL as well
+        # would raise, so the two are mutually exclusive on purpose.
+        stdin_kwargs = (
+            {"input": spec.stdin} if spec.stdin is not None else {"stdin": subprocess.DEVNULL}
+        )
         try:
             completed = subprocess.run(  # noqa: S603 - argv only, validated allowlist
                 list(spec.argv),
                 shell=False,
-                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=self.config.command_timeout,
                 env=os.environ.copy(),
+                **stdin_kwargs,
             )
         except FileNotFoundError:
             return ExecutionResult(
@@ -105,10 +110,12 @@ class CommandExecutor:
             return ExecutionResult(ok=False, argv=list(spec.argv), error=f"Could not run the command: {exc}")
 
         limit = self.config.max_output_chars
+        # A stdin-fed command (tee) echoes its input back; that is noise here.
+        stdout = "" if spec.stdin is not None else completed.stdout
         return ExecutionResult(
             ok=completed.returncode == 0,
             exit_code=completed.returncode,
-            stdout=_clip(completed.stdout, limit),
+            stdout=_clip(stdout, limit),
             stderr=_clip(completed.stderr, limit),
             error=None if completed.returncode == 0 else (completed.stderr.strip() or None),
             argv=list(spec.argv),

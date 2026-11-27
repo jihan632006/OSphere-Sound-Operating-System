@@ -20,8 +20,8 @@ from osphere.nlu.classifier import IntentClassifier
 from osphere.stt.whisper_engine import build_transcriber
 
 NOT_UNDERSTOOD = (
-    "🤔 I didn't understand that. Try 'help' to see what I can do, "
-    "or say it a different way."
+    "🤔 I didn't understand that.\n"
+    "Say \"help\" - help is a command too, and it lists everything I can do."
 )
 
 ConfirmFn = Callable[[CommandSpec], bool]

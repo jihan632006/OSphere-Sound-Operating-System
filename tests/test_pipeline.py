@@ -28,6 +28,40 @@ def test_help_turn(tmp_path: Path) -> None:
     assert turn.spec is None
 
 
+def test_help_lists_the_new_commands(tmp_path: Path) -> None:
+    message = _pipeline(tmp_path).handle_text("help").message
+    for phrase in (
+        "read notes.txt",
+        "search for python tutorials",
+        "battery status",
+        "play music",
+        "close firefox",
+        "brightness up",
+    ):
+        assert phrase in message, phrase
+    # The complaint: the list must advertise "help" itself.
+    assert '"help" is itself a command' in message
+
+
+def test_unknown_message_points_at_help(tmp_path: Path) -> None:
+    message = _pipeline(tmp_path).handle_text("make me a sandwich").message
+    assert "help" in message.lower()
+
+
+def test_write_command_previews_without_leaking_content(tmp_path: Path) -> None:
+    turn = _pipeline(tmp_path).handle_text("write hello in notes.txt")
+    assert turn.spec is not None and turn.spec.intent is Intent.WRITE_FILE
+    assert turn.spec.stdin == "hello\n"
+    assert "hello" not in turn.spec.preview
+    assert turn.result is not None and turn.result.dry_run is True
+
+
+def test_search_command_opens_a_google_query(tmp_path: Path) -> None:
+    turn = _pipeline(tmp_path).handle_text("search for python tutorials")
+    assert turn.spec is not None and turn.spec.intent is Intent.SEARCH_WEB
+    assert "google.com/search?q=python+tutorials" in turn.spec.preview
+
+
 def test_unknown_turn(tmp_path: Path) -> None:
     turn = _pipeline(tmp_path).handle_text("make me a sandwich")
     assert turn.understanding.intent is Intent.UNKNOWN

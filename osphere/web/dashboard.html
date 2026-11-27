@@ -233,11 +233,14 @@
   <section class="panel">
     <h2>الأمر</h2>
     <form id="ask" autocomplete="off">
-      <input id="text" type="text" dir="ltr" placeholder="open firefox · create a folder called Projects · اعرض الملفات"
+      <input id="text" type="text" dir="ltr" placeholder="help · read notes.txt · search for python tutorials · اعرض الملفات"
              aria-label="اكتب أمر أو استخدم الميكروفون">
       <button type="submit" id="send">تنفيذ</button>
       <button type="button" class="ghost" id="mic" title="تشغيل الاستماع بالميكروفون">🎤 استماع</button>
     </form>
+    <p class="empty" style="font-size:12px;margin-top:8px">
+      مش عارف تبدأ منين؟ اكتب <code>help</code> — ده أمر عادي، وهيعرض كل الأوامر المتاحة.
+    </p>
     <div class="heard" aria-live="polite">
       <span class="lbl">آخر ما سمعه OSphere</span>
       <span id="heard-text" class="empty" dir="auto">لسه مفيش كلام…</span>
@@ -260,7 +263,7 @@
   <div class="grid">
     <section class="panel">
       <h2>آخر أمر</h2>
-      <div id="current" class="empty">لسه مفيش أوامر. اكتب أمر أو اضغط 🎤.</div>
+      <div id="current" class="empty">لسه مفيش أوامر. اكتب <code>help</code> لعرض القايمة، أو اضغط 🎤.</div>
     </section>
 
     <section class="panel">

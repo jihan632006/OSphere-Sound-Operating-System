@@ -16,6 +16,8 @@ from urllib.parse import urlparse
 
 MAX_NAME_LENGTH = 64
 MAX_URL_LENGTH = 2048
+MAX_CONTENT_LENGTH = 2000
+MAX_QUERY_LENGTH = 200
 
 # Letters (incl. Arabic), digits, space, and a few safe punctuation marks.
 _NAME_RE = re.compile(r"^[\w\u0600-\u06FF .\-]+$", re.UNICODE)
@@ -98,6 +100,36 @@ def validate_url(raw: str) -> str:
     if not parsed.netloc or "." not in parsed.netloc:
         raise ValidationError(f"'{url}' doesn't look like a website address.")
     return url
+
+
+def validate_content(raw: str) -> str:
+    """Text that will be written *into* a file inside the sandbox.
+
+    Content is never part of an argv: it travels to ``tee`` on stdin, so the
+    only things to reject are NUL bytes (which ``tee`` would choke on) and
+    absurd sizes.
+    """
+    text = str(raw or "")
+    if "\x00" in text:
+        raise ValidationError("That text contains a null byte.")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if len(text) > MAX_CONTENT_LENGTH:
+        raise ValidationError(
+            f"That text is too long to write by voice (max {MAX_CONTENT_LENGTH} characters)."
+        )
+    return text
+
+
+def validate_query(raw: str, *, field: str = "search") -> str:
+    """A search query: free text, but bounded and shell-inert by construction."""
+    query = _collapse_spaces(str(raw or "")).strip(" \"'.,;:!?")
+    if not query:
+        raise ValidationError(f"I didn't catch what to {field} for.")
+    if len(query) > MAX_QUERY_LENGTH:
+        raise ValidationError("That search is too long.")
+    if "\x00" in query:
+        raise ValidationError("That search contains a null byte.")
+    return query
 
 
 def normalize_website(raw: str) -> str:

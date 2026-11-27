@@ -28,12 +28,18 @@ Reply with ONLY a JSON object, no markdown:
 {{"intent": "<INTENT>", "slots": {{...}}, "confidence": <0.0-1.0>}}
 
 Slot names per intent:
-- OPEN_APP: "app" (one of: {apps})
+- OPEN_APP / CLOSE_APP: "app" (one of: {apps})
 - OPEN_WEBSITE: "url" (http/https only)
+- SEARCH_WEB: "query" (plain text)
 - CREATE_FOLDER / CREATE_FILE: "name" (bare name, no slashes)
-- DELETE: "path" (relative to the user's workspace)
+- DELETE / READ_FILE: "path" (relative to the user's workspace)
+- WRITE_FILE: "path" + "content" (+ optional "mode": "append")
+- RENAME / COPY: "source" + "target" (both relative)
+- FIND_FILE: "name" (part of the name, no slashes)
 - LIST_FILES: "path" (optional, relative)
-- VOLUME: "action" (up | down | mute | unmute)
+- VOLUME / BRIGHTNESS: "action" (VOLUME: up | down | mute | unmute,
+  BRIGHTNESS: up | down)
+- MEDIA: "action" (play | pause | toggle | next | previous | stop)
 - everything else: {{}}
 
 Never invent extra intents or shell commands. If nothing fits use UNKNOWN.

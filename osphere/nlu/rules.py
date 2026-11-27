@@ -10,17 +10,17 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from osphere.commands.registry import APP_ALIASES
 from osphere.intents import Intent, Understanding
 
 STRONG = 0.93
 GOOD = 0.85
 WEAK = 0.62
 
-# App names the OPEN_APP rule recognises on its own (registry resolves aliases).
-_APP_PATTERN = (
-    r"(?:firefox|browser|web browser|chrome|google chrome|terminal|console|shell|"
-    r"file manager|files|nautilus|calculator|settings|control center|text editor|"
-    r"editor|gedit|vs code|visual studio code|code)"
+# Derived from the registry allowlist, so adding an app in one place teaches
+# the rule engine about it too (longest alias first, e.g. "vs code" > "code").
+_APP_PATTERN = "|".join(
+    re.escape(alias) for alias in sorted(APP_ALIASES, key=len, reverse=True)
 )
 
 # Common sites: "open google" is a website, not an application.
@@ -108,6 +108,51 @@ _ARABIC_ALIASES = {
     "كتم": "mute",
     "اطفي": "shutdown",
     "ريستارت": "reboot",
+    # reading / writing / searching
+    "افتح ملف": "read",
+    "اقرا": "read",
+    "اقرا الملف": "read",
+    "اعرض محتوي": "show contents of",
+    "محتوي": "contents of",
+    "اكتب": "write",
+    "سجل": "write",
+    "ابحث عن": "search for",
+    "ابحث": "search",
+    "بحث عن": "search for",
+    "دور على": "find",
+    "دور علي": "find",
+    "في": "in",
+    "الى": "to",
+    # rename / copy
+    "اعادة تسمية": "rename",
+    "غير اسم": "rename",
+    "انسخ": "copy",
+    # system info
+    "البطاريه": "battery",
+    "الشبكه": "network",
+    "الواي فاي": "wifi",
+    "الذاكره": "memory",
+    "الرام": "ram",
+    "السطوع": "brightness",
+    # apps
+    "اقفل": "close",
+    "سبوتيفاي": "spotify",
+    "ديسكورد": "discord",
+    "الثندربرد": "thunderbird",
+    "جيمب": "gimp",
+    "عارض الصور": "image viewer",
+    "مراقب النظام": "system monitor",
+    "متجر البرامج": "software",
+    "الاوفيس": "office",
+    # media
+    "شغل الموسيقي": "play music",
+    "ايقاف الموسيقي": "pause music",
+    "وقف الموسيقي": "pause music",
+    "الموسيقي": "music",
+    "موسيقي": "music",
+    "الاغنيه": "song",
+    "الاغنيه التاليه": "next song",
+    "المسار التالي": "next track",
 }
 
 _SORTED_ALIASES = sorted(_ARABIC_ALIASES.items(), key=lambda kv: -len(kv[0]))
@@ -166,6 +211,16 @@ _INTENT_WORDS = {
     Intent.LIST_PROCESSES: re.compile(
         r"\b(?:running processes|processes|task manager|cpu usage|list tasks|top processes)\b"
     ),
+    Intent.MEMORY_USAGE: re.compile(
+        r"\b(?:memory|ram)\b|\bhow much (?:memory|ram)\b|\bfree memory\b|\bswap\b"
+    ),
+    Intent.BATTERY: re.compile(
+        r"\bbattery\b|\bcharge level\b|\bbattery level\b|\bpower level\b|\bis it charging\b"
+    ),
+    Intent.NETWORK: re.compile(
+        r"\bip address(?:es)?\b|\bmy ip\b|\bnetwork\b|"
+        r"\bwifi\b|\bwi-fi\b|\bam i online\b"
+    ),
     Intent.SHOW_DATE: re.compile(r"\b(?:what(?:'s| is)? (?:the )?(?:date|day)|date|today'?s date|what day is it)\b"),
     Intent.SHOW_TIME: re.compile(r"\b(?:what(?:'s| is)? (?:the )?time|time|what time is it|current time|clock)\b"),
     Intent.HELP: re.compile(r"^(?:help|help me|what can you do|what can i say|commands|list commands|capabilities)$"),
@@ -176,6 +231,88 @@ _VOLUME_UP_RE = re.compile(r"\b(?:up|increase|raise|louder|higher|boost)\b")
 _VOLUME_DOWN_RE = re.compile(r"\b(?:down|decrease|lower|quieter|reduce)\b")
 _VOLUME_MUTE_RE = re.compile(r"\b(?:mute|silence)\b")
 _VOLUME_UNMUTE_RE = re.compile(r"\bunmute\b")
+
+# --- new command families ------------------------------------------------
+
+_CLOSE_APP_RE = re.compile(
+    rf"\b(?:close|quit|kill|exit|terminate)\b(?: the| my| a)?\s+(?P<app>{_APP_PATTERN})\b",
+    re.IGNORECASE,
+)
+
+_MEDIA_NOUN_RE = re.compile(r"\b(?:music|song|track|media|player)\b")
+_MEDIA_VERB_RE = re.compile(r"\b(?:play|pause|resume|unpause)\b")
+_MEDIA_NEXT_RE = re.compile(r"\b(?:next|skip)\b")
+_MEDIA_PREV_RE = re.compile(r"\b(?:previous|prev)\b|\bgo back\b")
+_MEDIA_STOP_RE = re.compile(r"\bstop\b")
+_BRIGHTNESS_RE = re.compile(r"\b(?:brightness|brighter|dimmer|dim)\b")
+
+_READ_VERB_RE = re.compile(
+    r"^(?:read|cat|print|display|type)\b\s*(?:the\s+)?(?:contents?\s+of\s+)?(?:file\s+)?(?P<path>.+)$",
+    re.IGNORECASE,
+)
+_READ_CONTENTS_RE = re.compile(
+    r"^(?:show|give|tell)\s+(?:me\s+)?(?:the\s+)?contents?\s+of\s+(?P<path>.+)$",
+    re.IGNORECASE,
+)
+_WRITE_RE = re.compile(
+    r"^(?P<verb>write|save|put|append|add|echo)\s+(?P<content>.+?)\s+(?:in|into|to|inside|on)\s+"
+    r"(?:(?:the|a|my)\s+)?(?:(?:file|folder)\s+)?(?P<path>[\w][\w ./\\-]*)$",
+    re.IGNORECASE,
+)
+_RENAME_RE = re.compile(
+    r"^(?:rename|move)\s+(?:(?:the|a|my)\s+)?(?:(?:file|folder|directory)\s+)?"
+    r"(?P<source>.+?)\s+(?:to|as|into)\s+(?P<target>.+)$",
+    re.IGNORECASE,
+)
+_COPY_RE = re.compile(
+    r"^(?:copy|duplicate|backup)\s+(?:(?:the|a|my)\s+)?(?:(?:file|folder|directory)\s+)?"
+    r"(?P<source>.+?)\s+(?:to|as|into)\s+(?P<target>.+)$",
+    re.IGNORECASE,
+)
+_FIND_RE = re.compile(
+    r"^(?:find|locate)\s+(?:(?:the|a|my)\s+)?(?:(?:file|files|folder|folders|document)\s+)?"
+    r"(?:(?:called|named)\s+)?(?P<name>.+)$",
+    re.IGNORECASE,
+)
+_FIND_FILES_RE = re.compile(
+    r"^search\s+for\s+(?:a\s+|the\s+)?(?:file|files|folder|folders)\s+(?:called\s+|named\s+)?(?P<name>.+)$",
+    re.IGNORECASE,
+)
+_SEARCH_RE = re.compile(
+    r"^(?:search|google|look\s+up)\s+(?:(?:the\s+)?(?:web|internet)\s+|online\s+)?for\s+(?P<query>.+)$",
+    re.IGNORECASE,
+)
+_SEARCH_SHORT_RE = re.compile(r"^(?:search|google|look\s+up)\s+(?P<query>.+)$", re.IGNORECASE)
+
+_RESERVED_NAMES = {"file", "files", "folder", "folders", "directory", "document", "contents"}
+_FILE_HINT_RE = re.compile(
+    r"\.[a-z0-9]{1,8}$", re.IGNORECASE
+)
+
+
+def _direction(text: str) -> str | None:
+    if _VOLUME_UP_RE.search(text):
+        return "up"
+    if _VOLUME_DOWN_RE.search(text):
+        return "down"
+    return None
+
+
+def _media_action(text: str) -> str | None:
+    has_noun = bool(_MEDIA_NOUN_RE.search(text))
+    if _MEDIA_NEXT_RE.search(text):
+        return "next"
+    if _MEDIA_PREV_RE.search(text):
+        return "previous"
+    if _MEDIA_STOP_RE.search(text) and has_noun:
+        return "stop"
+    if re.search(r"\bpause\b", text):
+        return "pause"
+    if _MEDIA_VERB_RE.search(text):
+        return "play"
+    if has_noun:
+        return "toggle"
+    return None
 
 
 def _normalise(text: str, *, lowercase: bool = True) -> str:
@@ -277,8 +414,59 @@ def classify(text: str) -> Understanding | None:
         if action:
             return Understanding(Intent.VOLUME, {"action": action}, GOOD, raw, "rules")
 
+    # Media control, closing apps and brightness come before OPEN_APP so
+    # "play music" is not read as "open music".
+    if _MEDIA_NOUN_RE.search(norm) or _MEDIA_VERB_RE.search(norm) or _MEDIA_NEXT_RE.search(norm):
+        action = _media_action(norm)
+        if action:
+            return Understanding(Intent.MEDIA, {"action": action}, GOOD, raw, "rules")
+
+    closed = _CLOSE_APP_RE.search(norm)
+    if closed:
+        return Understanding(Intent.CLOSE_APP, {"app": closed.group("app")}, STRONG, raw, "rules")
+
+    if _BRIGHTNESS_RE.search(norm):
+        direction = _direction(norm)
+        slots = {"action": direction} if direction else {}
+        return Understanding(Intent.BRIGHTNESS, slots, GOOD, raw, "rules")
+
     # File operations before information intents, so "create a folder called
-    # date" is a folder and not a date query.
+    # date" is a folder and not a date query.  Writing is checked first
+    # because "write hello in notes.txt" also mentions a file.
+    written = _WRITE_RE.match(case_text)
+    if written:
+        content = written.group("content").strip().strip("\"'")
+        path = _clean_tail(written.group("path"))
+        if content and path:
+            slots = {"path": path, "content": content}
+            if written.group("verb").lower() in {"append", "add"}:
+                slots["mode"] = "append"
+            return Understanding(Intent.WRITE_FILE, slots, STRONG, raw, "rules")
+
+    read = _READ_VERB_RE.match(case_text) or _READ_CONTENTS_RE.match(case_text)
+    if read:
+        path = _clean_tail(read.group("path"))
+        if path and path.lower() not in _RESERVED_NAMES:
+            return Understanding(Intent.READ_FILE, {"path": path}, STRONG, raw, "rules")
+
+    renamed = _RENAME_RE.match(case_text)
+    if renamed:
+        source = _clean_tail(renamed.group("source"))
+        target = _clean_tail(renamed.group("target"))
+        if source and target:
+            return Understanding(
+                Intent.RENAME, {"source": source, "target": target}, STRONG, raw, "rules"
+            )
+
+    copied = _COPY_RE.match(case_text)
+    if copied:
+        source = _clean_tail(copied.group("source"))
+        target = _clean_tail(copied.group("target"))
+        if source and target:
+            return Understanding(
+                Intent.COPY, {"source": source, "target": target}, STRONG, raw, "rules"
+            )
+
     if _INTENT_WORDS[Intent.CREATE_FOLDER].search(norm):
         name = _extract_name(case_text)
         slots = {"name": name} if name else {}
@@ -294,15 +482,30 @@ def classify(text: str) -> Understanding | None:
         slots = {"path": target} if target else {}
         return Understanding(Intent.DELETE, slots, STRONG, raw, "rules")
 
+    found = _FIND_RE.match(case_text) or _FIND_FILES_RE.match(case_text)
+    if found:
+        name = _clean_tail(found.group("name"))
+        if name and name.lower() not in _RESERVED_NAMES:
+            return Understanding(Intent.FIND_FILE, {"name": name}, GOOD, raw, "rules")
+
     if _INTENT_WORDS[Intent.LIST_FILES].search(norm):
         path = _list_path(case_text)
         slots = {"path": path} if path else {}
         return Understanding(Intent.LIST_FILES, slots, GOOD, raw, "rules")
 
+    searched = _SEARCH_RE.match(case_text) or _SEARCH_SHORT_RE.match(case_text)
+    if searched:
+        query = _clean_tail(searched.group("query"))
+        if query:
+            return Understanding(Intent.SEARCH_WEB, {"query": query}, STRONG, raw, "rules")
+
     for intent in (
         Intent.SHOW_CWD,
         Intent.DISK_USAGE,
+        Intent.MEMORY_USAGE,
         Intent.SYSTEM_INFO,
+        Intent.BATTERY,
+        Intent.NETWORK,
         Intent.LIST_PROCESSES,
         Intent.SHOW_DATE,
         Intent.SHOW_TIME,
@@ -324,6 +527,9 @@ def classify(text: str) -> Understanding | None:
     generic = _OPEN_GENERIC_RE.match(norm)
     if generic:
         app = _clean_tail(generic.group("app"))
+        # "open notes.txt" means read the file, not launch an app called that.
+        if _FILE_HINT_RE.search(app):
+            return Understanding(Intent.READ_FILE, {"path": app}, GOOD, raw, "rules")
         if app in _SITE_ALIASES:
             return Understanding(Intent.OPEN_WEBSITE, {"url": _SITE_ALIASES[app]}, GOOD, raw, "rules")
         if app:

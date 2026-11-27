@@ -12,20 +12,29 @@ from osphere.executor import ExecutionResult
 
 HELP_TEXT = dedent(
     """
-    I can do these things (say any of them in English or Arabic):
+    I can do these things (say any of them in English or Arabic).
+    "help" is itself a command: it prints this list again.
 
-      Apps        "open firefox" · "open terminal" · "open calculator"
+      Help        "help"
+      Apps        "open firefox" · "open spotify" · "open vscode"
+                  "close firefox"   (asks for confirmation)
       Websites    "open google.com" · "go to github"
+                  "search for python tutorials"
       Files       "create a folder called Projects" · "create a file notes.txt"
-                  "list files" · "list files in Projects" · "delete notes.txt"
+                  "list files in Projects" · "read notes.txt"
+                  "write hello in notes.txt" · "append done to notes.txt"
+                  "rename notes.txt to old.txt" · "copy notes.txt to backup.txt"
+                  "find notes" · "delete notes.txt"   (delete asks first)
       Info        "what's the date" · "what time is it" · "where am i"
-                  "disk space" · "system info" · "top processes"
-      Screen      "take a screenshot" · "lock the screen"
-      Volume      "volume up" · "volume down" · "mute"
+                  "disk space" · "memory usage" · "battery status"
+                  "ip address" · "system info" · "top processes"
+      Screen      "take a screenshot" · "lock the screen" · "brightness up"
+      Sound       "volume up" · "volume down" · "mute"
+      Media       "play music" · "pause" · "next song" · "previous song"
       Power       "shutdown" · "restart"   (always asks for confirmation)
 
-    Files are only ever created inside your OSphere workspace folder,
-    so nothing outside it can be touched.
+    Files are only ever read, written or created inside your OSphere workspace
+    folder, so nothing outside it can be touched.
     """
 ).strip()
 

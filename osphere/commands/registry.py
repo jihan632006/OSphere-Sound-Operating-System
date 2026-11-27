@@ -12,10 +12,18 @@ import shutil
 import time
 from dataclasses import dataclass
 from enum import Enum
+from urllib.parse import quote_plus
 
 from osphere.config import Config
 from osphere.intents import NON_EXECUTABLE, Intent, Understanding
-from osphere.validators import ValidationError, normalize_website, validate_name, validate_path
+from osphere.validators import (
+    ValidationError,
+    normalize_website,
+    validate_content,
+    validate_name,
+    validate_path,
+    validate_query,
+)
 
 #: Spelling the user may say -> canonical application key.
 APP_ALIASES: dict[str, str] = {
@@ -40,6 +48,21 @@ APP_ALIASES: dict[str, str] = {
     "code": "vscode",
     "vs code": "vscode",
     "visual studio code": "vscode",
+    "spotify": "spotify",
+    "discord": "discord",
+    "vlc": "vlc",
+    "video player": "vlc",
+    "thunderbird": "thunderbird",
+    "mail": "thunderbird",
+    "gimp": "gimp",
+    "image viewer": "image_viewer",
+    "pictures": "image_viewer",
+    "system monitor": "system_monitor",
+    "task manager": "system_monitor",
+    "software": "software",
+    "store": "software",
+    "libreoffice": "libreoffice",
+    "office": "libreoffice",
 }
 
 #: Canonical key -> executable.  Only these programs can ever be launched.
@@ -52,6 +75,37 @@ APP_COMMANDS: dict[str, tuple[str, ...]] = {
     "settings": ("gnome-control-center",),
     "text_editor": ("gedit",),
     "vscode": ("code",),
+    "spotify": ("spotify",),
+    "discord": ("discord",),
+    "vlc": ("vlc",),
+    "thunderbird": ("thunderbird",),
+    "gimp": ("gimp",),
+    "image_viewer": ("eog",),
+    "system_monitor": ("gnome-system-monitor",),
+    "software": ("gnome-software",),
+    "libreoffice": ("libreoffice",),
+}
+
+#: Canonical key -> process name, for ``pkill``.  A separate table because the
+#: executable and the process name differ for Chrome and friends.
+APP_PROCESS_NAMES: dict[str, str] = {
+    "firefox": "firefox",
+    "chrome": "chrome",
+    "terminal": "gnome-terminal",
+    "files": "nautilus",
+    "calculator": "gnome-calculator",
+    "settings": "gnome-control-center",
+    "text_editor": "gedit",
+    "vscode": "code",
+    "spotify": "spotify",
+    "discord": "discord",
+    "vlc": "vlc",
+    "thunderbird": "thunderbird",
+    "gimp": "gimp",
+    "image_viewer": "eog",
+    "system_monitor": "gnome-system-monitor",
+    "software": "gnome-software",
+    "libreoffice": "soffice",
 }
 
 _VOLUME_ARGV = {
@@ -60,6 +114,27 @@ _VOLUME_ARGV = {
     "mute": ("pactl", "set-sink-mute", "@DEFAULT_SINK@", "1"),
     "unmute": ("pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"),
 }
+
+_BRIGHTNESS_ARGV = {
+    "up": ("brightnessctl", "set", "+10%"),
+    "down": ("brightnessctl", "set", "10%-"),
+}
+
+#: Media verbs -> playerctl argument.
+_MEDIA_ARGV = {
+    "play": ("playerctl", "play"),
+    "pause": ("playerctl", "pause"),
+    "toggle": ("playerctl", "play-pause"),
+    "next": ("playerctl", "next"),
+    "previous": ("playerctl", "previous"),
+    "stop": ("playerctl", "stop"),
+}
+
+#: Stable upower device that reports the aggregate battery state.
+_UPOWER_BATTERY = "/org/freedesktop/UPower/devices/DisplayDevice"
+
+#: Hard cap on ``find`` so a huge home folder cannot stall the assistant.
+_FIND_MAXDEPTH = "6"
 
 
 class Risk(str, Enum):
@@ -81,6 +156,10 @@ class CommandSpec:
     description: str
     risk: Risk = Risk.SAFE
     background: bool = False
+    #: Data handed to the process on stdin (used by WRITE_FILE).  Keeping the
+    #: content out of the argv means it never shows up in ``ps`` or in a
+    #: shell quote, and it cannot be reinterpreted as an option.
+    stdin: str | None = None
 
     @property
     def requires_confirmation(self) -> bool:
@@ -98,6 +177,7 @@ class CommandSpec:
             "description": self.description,
             "risk": self.risk.value,
             "background": self.background,
+            "stdin": self.stdin,
         }
 
 
@@ -143,6 +223,38 @@ def _build_open_app(understanding: Understanding, config: Config) -> CommandSpec
     )
 
 
+def _build_close_app(understanding: Understanding, config: Config) -> CommandSpec:
+    spoken = _slot(understanding, "app").strip().lower()
+    key = APP_ALIASES.get(spoken)
+    if key is None:
+        friendly = ", ".join(sorted(name.replace("_", " ") for name in APP_PROCESS_NAMES))
+        raise CommandError(
+            f"I don't have a safe way to close '{spoken}'. Available apps: {friendly}."
+        )
+    # ``-x`` matches the process name exactly, so a pattern can never spill
+    # over onto an unrelated program.
+    _require("pkill", config)
+    process = APP_PROCESS_NAMES[key]
+    return CommandSpec(
+        intent=Intent.CLOSE_APP,
+        argv=("pkill", "-TERM", "-x", process),
+        description=f"Close {key.replace('_', ' ')}",
+        risk=Risk.DESTRUCTIVE,
+    )
+
+
+def _build_search_web(understanding: Understanding, config: Config) -> CommandSpec:
+    query = validate_query(_slot(understanding, "query"))
+    url = "https://www.google.com/search?q=" + quote_plus(query)
+    _require("xdg-open", config)
+    return CommandSpec(
+        intent=Intent.SEARCH_WEB,
+        argv=("xdg-open", url),
+        description=f'Search the web for "{query}"',
+        background=True,
+    )
+
+
 def _build_open_website(understanding: Understanding, config: Config) -> CommandSpec:
     url = normalize_website(_slot(understanding, "url"))
     _require("xdg-open", config)
@@ -175,6 +287,87 @@ def _build_create_file(understanding: Understanding, config: Config) -> CommandS
         intent=Intent.CREATE_FILE,
         argv=("touch", "--", str(target)),
         description=f"Create file {target.name}",
+    )
+
+
+def _build_read_file(understanding: Understanding, config: Config) -> CommandSpec:
+    target = validate_path(_slot(understanding, "path"), config.sandbox_dir, field="path")
+    if not config.dry_run:
+        if not target.exists():
+            raise CommandError(f"{target.name} doesn't exist in your workspace.")
+        if target.is_dir():
+            raise CommandError(
+                f"{target.name} is a folder - try \"list files in {target.name}\"."
+            )
+    return CommandSpec(
+        intent=Intent.READ_FILE,
+        argv=("cat", "--", str(target)),
+        description=f"Read {target.name}",
+    )
+
+
+def _build_write_file(understanding: Understanding, config: Config) -> CommandSpec:
+    target = validate_path(_slot(understanding, "path"), config.sandbox_dir, field="file")
+    content = validate_content(_slot(understanding, "content"))
+    append = str(understanding.slots.get("mode", "")).strip().lower() == "append"
+    if not config.dry_run:
+        config.ensure_sandbox()
+        if target.exists() and target.is_dir():
+            raise CommandError(f"{target.name} is a folder, not a file.")
+    argv = ("tee", "-a", "--", str(target)) if append else ("tee", "--", str(target))
+    return CommandSpec(
+        intent=Intent.WRITE_FILE,
+        argv=argv,
+        description=f"{'Append to' if append else 'Write to'} {target.name}",
+        # Content goes over stdin: it is never an argv element.
+        stdin=content.rstrip("\n") + "\n",
+    )
+
+
+def _build_rename(understanding: Understanding, config: Config) -> CommandSpec:
+    source = validate_path(_slot(understanding, "source"), config.sandbox_dir, field="source")
+    target = validate_path(_slot(understanding, "target"), config.sandbox_dir, field="new name")
+    if not config.dry_run:
+        if not source.exists():
+            raise CommandError(f"{source.name} doesn't exist.")
+        if target.exists() and target != source:
+            raise CommandError(f"{target.name} already exists - I won't overwrite it.")
+    return CommandSpec(
+        intent=Intent.RENAME,
+        argv=("mv", "--", str(source), str(target)),
+        description=f"Rename {source.name} to {target.name}",
+    )
+
+
+def _build_copy(understanding: Understanding, config: Config) -> CommandSpec:
+    source = validate_path(_slot(understanding, "source"), config.sandbox_dir, field="source")
+    target = validate_path(_slot(understanding, "target"), config.sandbox_dir, field="destination")
+    if not config.dry_run:
+        if not source.exists():
+            raise CommandError(f"{source.name} doesn't exist.")
+        if target.exists() and target != source:
+            raise CommandError(f"{target.name} already exists - I won't overwrite it.")
+    return CommandSpec(
+        intent=Intent.COPY,
+        argv=("cp", "-r", "--", str(source), str(target)),
+        description=f"Copy {source.name} to {target.name}",
+    )
+
+
+def _build_find_file(understanding: Understanding, config: Config) -> CommandSpec:
+    name = validate_name(_slot(understanding, "name"), field="file name")
+    root = config.sandbox_dir.expanduser().resolve()
+    return CommandSpec(
+        intent=Intent.FIND_FILE,
+        argv=(
+            "find",
+            str(root),
+            "-maxdepth",
+            _FIND_MAXDEPTH,
+            "-iname",
+            f"*{name}*",
+        ),
+        description=f'Find files matching "{name}"',
     )
 
 
@@ -230,25 +423,69 @@ def _build_volume(understanding: Understanding, config: Config) -> CommandSpec:
     )
 
 
+def _build_brightness(understanding: Understanding, config: Config) -> CommandSpec:
+    action = _slot(understanding, "action").strip().lower()
+    argv = _BRIGHTNESS_ARGV.get(action)
+    if argv is None:
+        raise CommandError("I can turn the brightness up or down.")
+    _require("brightnessctl", config)
+    return CommandSpec(
+        intent=Intent.BRIGHTNESS,
+        argv=argv,
+        description=f"Brightness {action}",
+    )
+
+
+def _build_media(understanding: Understanding, config: Config) -> CommandSpec:
+    action = str(understanding.slots.get("action") or "toggle").strip().lower()
+    argv = _MEDIA_ARGV.get(action)
+    if argv is None:
+        raise CommandError("I can play, pause, toggle, skip or go back one track.")
+    _require("playerctl", config)
+    return CommandSpec(
+        intent=Intent.MEDIA,
+        argv=argv,
+        description=f"Media {action}",
+    )
+
+
 def _command_for(understanding: Understanding, config: Config) -> CommandSpec:
     intent = understanding.intent
 
     if intent is Intent.OPEN_APP:
         return _build_open_app(understanding, config)
+    if intent is Intent.CLOSE_APP:
+        return _build_close_app(understanding, config)
     if intent is Intent.OPEN_WEBSITE:
         return _build_open_website(understanding, config)
+    if intent is Intent.SEARCH_WEB:
+        return _build_search_web(understanding, config)
     if intent is Intent.CREATE_FOLDER:
         return _build_create_folder(understanding, config)
     if intent is Intent.CREATE_FILE:
         return _build_create_file(understanding, config)
     if intent is Intent.DELETE:
         return _build_delete(understanding, config)
+    if intent is Intent.READ_FILE:
+        return _build_read_file(understanding, config)
+    if intent is Intent.WRITE_FILE:
+        return _build_write_file(understanding, config)
+    if intent is Intent.RENAME:
+        return _build_rename(understanding, config)
+    if intent is Intent.COPY:
+        return _build_copy(understanding, config)
+    if intent is Intent.FIND_FILE:
+        return _build_find_file(understanding, config)
     if intent is Intent.LIST_FILES:
         return _build_list_files(understanding, config)
     if intent is Intent.TAKE_SCREENSHOT:
         return _build_screenshot(config)
     if intent is Intent.VOLUME:
         return _build_volume(understanding, config)
+    if intent is Intent.BRIGHTNESS:
+        return _build_brightness(understanding, config)
+    if intent is Intent.MEDIA:
+        return _build_media(understanding, config)
 
     fixed: dict[Intent, tuple[tuple[str, ...], str, Risk]] = {
         Intent.SHOW_CWD: (("pwd",), "Show the current directory", Risk.SAFE),
@@ -256,11 +493,14 @@ def _command_for(understanding: Understanding, config: Config) -> CommandSpec:
         Intent.SHOW_TIME: (("date", "+%H:%M:%S"), "Show the time", Risk.SAFE),
         Intent.SYSTEM_INFO: (("uname", "-a"), "Show system information", Risk.SAFE),
         Intent.DISK_USAGE: (("df", "-h"), "Show disk usage", Risk.SAFE),
+        Intent.MEMORY_USAGE: (("free", "-h"), "Show memory usage", Risk.SAFE),
         Intent.LIST_PROCESSES: (
             ("ps", "-eo", "pid,comm,%cpu,%mem", "--sort=-%cpu"),
             "Show the busiest processes",
             Risk.SAFE,
         ),
+        Intent.BATTERY: (("upower", "-i", _UPOWER_BATTERY), "Show battery status", Risk.SAFE),
+        Intent.NETWORK: (("hostname", "-I"), "Show IP addresses", Risk.SAFE),
         Intent.LOCK_SCREEN: (("loginctl", "lock-session"), "Lock the screen", Risk.SAFE),
         Intent.SHUTDOWN: (("systemctl", "poweroff"), "Shut the computer down", Risk.PRIVILEGED),
         Intent.REBOOT: (("systemctl", "reboot"), "Restart the computer", Risk.PRIVILEGED),

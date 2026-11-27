@@ -33,6 +33,26 @@ from osphere.nlu import rules
         ("create a new folder", Intent.CREATE_FOLDER),
         ("make a file called notes.txt", Intent.CREATE_FILE),
         ("delete notes.txt", Intent.DELETE),
+        ("read notes.txt", Intent.READ_FILE),
+        ("cat notes.txt", Intent.READ_FILE),
+        ("show me the contents of notes.txt", Intent.READ_FILE),
+        ("write hello in notes.txt", Intent.WRITE_FILE),
+        ("append done to notes.txt", Intent.WRITE_FILE),
+        ("search for python tutorials", Intent.SEARCH_WEB),
+        ("google python tutorials", Intent.SEARCH_WEB),
+        ("rename a to b", Intent.RENAME),
+        ("copy notes.txt to backup.txt", Intent.COPY),
+        ("find notes", Intent.FIND_FILE),
+        ("find files called report", Intent.FIND_FILE),
+        ("battery status", Intent.BATTERY),
+        ("ip address", Intent.NETWORK),
+        ("memory usage", Intent.MEMORY_USAGE),
+        ("brightness up", Intent.BRIGHTNESS),
+        ("close firefox", Intent.CLOSE_APP),
+        ("play music", Intent.MEDIA),
+        ("pause", Intent.MEDIA),
+        ("next song", Intent.MEDIA),
+        ("open spotify", Intent.OPEN_APP),
         ("help", Intent.HELP),
     ],
 )
@@ -86,6 +106,19 @@ def test_missing_slot_still_reaches_command_layer() -> None:
         ("اطفي الجهاز", Intent.SHUTDOWN),
         ("احذف ملف notes.txt", Intent.DELETE),
         ("صوره الشاشه", Intent.TAKE_SCREENSHOT),
+        ("اقرا notes.txt", Intent.READ_FILE),
+        ("اكتب hello في notes.txt", Intent.WRITE_FILE),
+        ("ابحث عن python", Intent.SEARCH_WEB),
+        ("غير اسم a to b", Intent.RENAME),
+        ("انسخ a to b", Intent.COPY),
+        ("دور على notes", Intent.FIND_FILE),
+        ("البطاريه", Intent.BATTERY),
+        ("الذاكره", Intent.MEMORY_USAGE),
+        ("الشبكه", Intent.NETWORK),
+        ("السطوع", Intent.BRIGHTNESS),
+        ("اقفل كروم", Intent.CLOSE_APP),
+        ("شغل الموسيقى", Intent.MEDIA),
+        ("افتح سبوتيفاي", Intent.OPEN_APP),
     ],
 )
 def test_arabic_aliases(phrase: str, intent: Intent) -> None:
@@ -98,6 +131,33 @@ def test_arabic_folder_name_is_extracted() -> None:
     result = rules.classify("اعمل فولدر اسمه Projects")
     assert result is not None
     assert result.slots["name"] == "Projects"
+
+
+def test_new_slot_extraction() -> None:
+    write = rules.classify("write hello world in notes.txt")
+    assert write is not None and write.intent is Intent.WRITE_FILE
+    assert write.slots == {"path": "notes.txt", "content": "hello world"}
+
+    append = rules.classify("append done to notes.txt")
+    assert append is not None and append.slots.get("mode") == "append"
+
+    search = rules.classify("search for python tutorials")
+    assert search is not None and search.slots == {"query": "python tutorials"}
+
+    rename = rules.classify("rename a to b")
+    assert rename is not None and rename.slots == {"source": "a", "target": "b"}
+
+    find = rules.classify("find files called report")
+    assert find is not None and find.slots == {"name": "report"}
+
+    close = rules.classify("close firefox")
+    assert close is not None and close.slots == {"app": "firefox"}
+
+
+def test_quoted_write_content() -> None:
+    result = rules.classify('write "hello world" to notes.txt')
+    assert result is not None and result.intent is Intent.WRITE_FILE
+    assert result.slots["content"] == "hello world"
 
 
 def test_volume_direction() -> None:

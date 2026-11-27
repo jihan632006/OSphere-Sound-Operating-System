@@ -7,10 +7,13 @@ from pathlib import Path
 import pytest
 
 from osphere.validators import (
+    MAX_CONTENT_LENGTH,
     ValidationError,
     normalize_website,
+    validate_content,
     validate_name,
     validate_path,
+    validate_query,
     validate_url,
 )
 
@@ -80,6 +83,25 @@ def test_valid_urls(url: str) -> None:
 def test_invalid_urls(url: str) -> None:
     with pytest.raises(ValidationError):
         validate_url(url)
+
+
+def test_content_allows_free_text_but_not_nul() -> None:
+    assert validate_content("hello world") == "hello world"
+    assert validate_content("line1\r\nline2") == "line1\nline2"
+    with pytest.raises(ValidationError):
+        validate_content("bad\x00byte")
+    with pytest.raises(ValidationError):
+        validate_content("x" * (MAX_CONTENT_LENGTH + 1))
+
+
+def test_query_is_collapsed_and_bounded() -> None:
+    assert validate_query("  python   tutorials ") == "python tutorials"
+    with pytest.raises(ValidationError):
+        validate_query("   ")
+    with pytest.raises(ValidationError):
+        validate_query("x" * 500)
+    with pytest.raises(ValidationError):
+        validate_query("a\x00b")
 
 
 def test_normalize_website_adds_scheme() -> None:

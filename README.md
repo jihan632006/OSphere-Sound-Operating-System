@@ -39,6 +39,9 @@ python main.py --serve --dry-run --open   # لوحة تحكم ويب محلية
 | `xdg-utils` (`xdg-open`) | opening websites |
 | `gnome-screenshot` | screenshots |
 | `pulseaudio-utils` (`pactl`) | volume control |
+| `brightnessctl` (optional) | screen brightness |
+| `playerctl` (optional) | play/pause media |
+| `upower` (usually preinstalled) | battery status |
 | `espeak-ng` (optional) | spoken feedback |
 
 Install the system packages:
@@ -46,7 +49,8 @@ Install the system packages:
 ```bash
 sudo apt update
 sudo apt install -y python3-venv python3-pip portaudio19-dev \
-                    xdg-utils gnome-screenshot pulseaudio-utils espeak-ng
+                    xdg-utils gnome-screenshot pulseaudio-utils espeak-ng \
+                    brightnessctl playerctl upower
 ```
 
 Set up Python:
@@ -119,22 +123,39 @@ check — do not use it on a shared network.
 
 | Say | Intent | Ubuntu command |
 |---|---|---|
-| "open firefox" / "open terminal" / "open calculator" | `OPEN_APP` | `firefox`, `gnome-terminal`, … |
+| "open firefox" / "open spotify" / "open calculator" | `OPEN_APP` | `firefox`, `spotify`, … |
+| "close firefox" | `CLOSE_APP` | `pkill -TERM -x firefox` ⚠️ |
 | "open google.com" / "go to github" | `OPEN_WEBSITE` | `xdg-open <url>` |
+| "search for python tutorials" | `SEARCH_WEB` | `xdg-open https://www.google.com/search?q=…` |
 | "list files" / "list files in Projects" | `LIST_FILES` | `ls -lh -- <path>` |
+| "read notes.txt" / "cat notes.txt" | `READ_FILE` | `cat -- <sandbox>/notes.txt` |
+| "write hello in notes.txt" | `WRITE_FILE` | `tee -- <sandbox>/notes.txt` (content on stdin) |
+| "append done to notes.txt" | `WRITE_FILE` | `tee -a -- <sandbox>/notes.txt` |
+| "rename a to b" / "copy a to b" | `RENAME` / `COPY` | `mv --` / `cp -r --` inside the sandbox |
+| "find notes" | `FIND_FILE` | `find <sandbox> -maxdepth 6 -iname '*notes*'` |
 | "where am i" | `SHOW_CWD` | `pwd` |
 | "what's the date" / "what time is it" | `SHOW_DATE` / `SHOW_TIME` | `date ...` |
 | "create a folder called Projects" | `CREATE_FOLDER` | `mkdir -p -- <sandbox>/Projects` |
 | "create a file called notes.txt" | `CREATE_FILE` | `touch -- <sandbox>/notes.txt` |
 | "delete Projects" | `DELETE` | `rm -r -- <sandbox>/Projects` ⚠️ |
-| "disk space" / "system info" / "processes" | `DISK_USAGE` / `SYSTEM_INFO` / `LIST_PROCESSES` | `df -h`, `uname -a`, `ps …` |
+| "disk space" / "memory usage" / "system info" / "processes" | `DISK_USAGE` / `MEMORY_USAGE` / `SYSTEM_INFO` / `LIST_PROCESSES` | `df -h`, `free -h`, `uname -a`, `ps …` |
+| "battery status" / "ip address" | `BATTERY` / `NETWORK` | `upower -i …`, `hostname -I` |
 | "take a screenshot" | `TAKE_SCREENSHOT` | `gnome-screenshot -f …` |
 | "volume up" / "volume down" / "mute" | `VOLUME` | `pactl set-sink-volume …` |
+| "brightness up" / "brightness down" | `BRIGHTNESS` | `brightnessctl set +10%` / `10%-` |
+| "play music" / "pause" / "next song" | `MEDIA` | `playerctl play` / `pause` / `next` |
 | "lock the screen" | `LOCK_SCREEN` | `loginctl lock-session` |
 | "shutdown" / "restart" | `SHUTDOWN` / `REBOOT` | `systemctl poweroff` / `reboot` ⚠️ |
 
 Arabic phrasings work through an alias layer: "افتح المتصفح", "اعمل فولدر اسمه
-Projects", "اعرض الملفات", "التاريخ", "اقفل الشاشه", "اطفي الجهاز" …
+Projects", "اعرض الملفات", "اقرأ notes.txt", "اكتب hello في notes.txt",
+"ابحث عن python", "غير اسم a to b", "انسخ a to b", "دور على notes",
+"البطارية", "الذاكرة", "الشبكة", "السطوع", "شغل الموسيقى", "اقفل كروم",
+"التاريخ", "اقفل الشاشه", "اطفي الجهاز" …
+
+Don't remember any of it? Just say **"help"** — `help` is a normal command and
+prints the whole list. It is also the first entry in that list, and the
+dashboard page shows the same hint under the input box.
 
 ## 5. Project structure
 
@@ -179,7 +200,13 @@ The report's security requirements are enforced in code, not just documented:
 5. **Confirmation.** `DELETE`, `SHUTDOWN` and `REBOOT` carry a risk level and
    ask before running (`--yes` for demos). No `sudo` is ever invoked.
 6. **Bounded execution.** A timeout kills hung commands and output is truncated.
-7. **The dashboard is not a back door.** Loopback bind, Host check, same-origin
+   `find` is capped at `-maxdepth 6`, and `close` uses `pkill -x` (exact process
+   name from a fixed table) so a pattern can never hit an unrelated program.
+7. **File contents never become arguments.** `WRITE_FILE` pipes the text to
+   `tee` on stdin, so it cannot appear in `ps`, break quoting or be read as an
+   option; `READ_FILE` is `cat -- <path>` with the same sandbox check as every
+   other file command.
+8. **The dashboard is not a back door.** Loopback bind, Host check, same-origin
    JSON only, and risky commands still need an explicit approve click.
 
 ## 7. Optional LLM fallback
@@ -202,20 +229,24 @@ by the same validators as the rule path. If anything fails, the rules win.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest            # 134 tests
+python -m pytest            # 195 tests
 ```
 
 The suite covers intent mapping (English + Arabic), name extraction with casing,
-path-traversal and injection rejection, argv shapes, risk levels, `shell=False`,
-dry runs, output truncation, the full pipeline including cancellation, and the
-dashboard: confirmation tokens/expiry, the voice loop, real HTTP round-trips,
-the SSE stream, CSP/Host/Origin rejection.
+path-traversal and injection rejection, argv shapes for every command family
+(including `search`, `read`, `write`, `rename`, `copy`, `find`, `close`,
+`media`, `brightness`), stdin-fed writes, risk levels, `shell=False`, dry runs,
+output truncation, the full pipeline including cancellation, and the dashboard:
+confirmation tokens/expiry, the voice loop, real HTTP round-trips, the SSE
+stream, CSP/Host/Origin rejection.
 
 ## 9. Adding a new command
 
 1. Add the intent to `osphere/intents.py`.
 2. Add patterns + slot extraction in `osphere/nlu/rules.py`.
-3. Add the argv builder and risk level in `osphere/commands/registry.py`.
+3. Add the argv builder and risk level in `osphere/commands/registry.py`
+   (for a new *app*, only `APP_ALIASES` / `APP_COMMANDS` / `APP_PROCESS_NAMES`
+   are needed — the rule engine derives its app pattern from the allowlist).
 4. Add a test in `tests/test_registry.py` and `tests/test_rules.py`.
 
 Nothing else needs to change: the executor, feedback and CLI pick it up.
@@ -254,6 +285,13 @@ Nothing else needs to change: the executor, feedback and CLI pick it up.
   non-Linux host; run the voice demo once on the actual Ubuntu machine before
   presenting.
 - Volume control assumes PulseAudio/PipeWire (`pactl`).
+- Brightness and media keys need `brightnessctl` / `playerctl`; brightness also
+  needs the user in the `video` group, and media control needs an MPRIS player
+  running (Spotify, VLC, Firefox with the media session).
+- Battery status uses `upower`'s `DisplayDevice`; a desktop with no battery
+  reports an empty state instead of a number.
+- `WRITE_FILE` overwrites the whole file (use "append … to …" to add), and
+  text is capped at 2000 characters because it arrives by voice.
 - Intent coverage is deliberately small and allowlisted; extend it through the
   four steps in section 9.
 - The dashboard speaks HTTP/1.1 without TLS on loopback; it is a local demo

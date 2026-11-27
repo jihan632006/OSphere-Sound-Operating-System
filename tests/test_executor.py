@@ -48,6 +48,36 @@ def test_never_uses_a_shell(tmp_path: Path, monkeypatch) -> None:
     assert captured["kwargs"]["stdin"] is not None  # DEVNULL, never a TTY prompt
 
 
+def test_stdin_payload_is_piped_once(tmp_path: Path, monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    class Completed:
+        returncode = 0
+        stdout = "hello\n"
+        stderr = ""
+
+    def fake_run(argv, **kwargs):
+        captured["argv"] = argv
+        captured["kwargs"] = kwargs
+        return Completed()
+
+    monkeypatch.setattr("osphere.executor.is_linux", lambda: True)
+    monkeypatch.setattr("osphere.executor.subprocess.run", fake_run)
+
+    spec = CommandSpec(
+        intent=Intent.WRITE_FILE,
+        argv=("tee", "--", "/tmp/notes.txt"),
+        description="Write to notes.txt",
+        stdin="hello\n",
+    )
+    result = CommandExecutor(Config(sandbox_dir=tmp_path)).run(spec)
+
+    assert captured["argv"] == ["tee", "--", "/tmp/notes.txt"]
+    assert captured["kwargs"]["input"] == "hello\n"
+    assert "stdin" not in captured["kwargs"]  # input= and stdin= are exclusive
+    assert result.ok and result.stdout == ""  # tee's echo is not repeated
+
+
 def test_failure_maps_stderr(tmp_path: Path, monkeypatch) -> None:
     class Completed:
         returncode = 2
