@@ -119,6 +119,22 @@ def test_missing_slot_still_reaches_command_layer() -> None:
         ("اقفل كروم", Intent.CLOSE_APP),
         ("شغل الموسيقى", Intent.MEDIA),
         ("افتح سبوتيفاي", Intent.OPEN_APP),
+        # everyday phrasings from the demo script
+        ("كم الساعة", Intent.SHOW_TIME),
+        ("الساعه كام", Intent.SHOW_TIME),
+        ("افتح جوجل", Intent.OPEN_WEBSITE),
+        ("افتح يوتيوب", Intent.OPEN_WEBSITE),
+        ("قائمة الملفات", Intent.LIST_FILES),
+        ("اعرض لستة الملفات", Intent.LIST_FILES),
+        ("اكتب ملف اسمه notes.txt", Intent.CREATE_FILE),
+        ("مساحة الديسك", Intent.DISK_USAGE),
+        ("كام مساحه فاضيه", Intent.DISK_USAGE),
+        ("صور الشاشه", Intent.TAKE_SCREENSHOT),
+        ("الاي بي بتاعي", Intent.NETWORK),
+        ("نظام التشغيل ايه", Intent.SYSTEM_INFO),
+        ("البروسيس", Intent.LIST_PROCESSES),
+        ("اعد تسمية a ل b", Intent.RENAME),
+        ("عايز مساعده", Intent.HELP),
     ],
 )
 def test_arabic_aliases(phrase: str, intent: Intent) -> None:
@@ -152,6 +168,22 @@ def test_new_slot_extraction() -> None:
 
     close = rules.classify("close firefox")
     assert close is not None and close.slots == {"app": "firefox"}
+
+
+def test_arabic_slots_use_the_normalised_letters() -> None:
+    # "ة" is normalised to "ه" and "ى" to "ي", so the aliases must use those.
+    rename = rules.classify("اعادة تسمية notes.txt الى old.txt")
+    assert rename is not None and rename.intent is Intent.RENAME
+    assert rename.slots == {"source": "notes.txt", "target": "old.txt"}
+
+    copy = rules.classify("انسخ notes.txt الي backup.txt")
+    assert copy is not None and copy.slots == {"source": "notes.txt", "target": "backup.txt"}
+
+    site = rules.classify("افتح جوجل")
+    assert site is not None and site.slots == {"url": "https://www.google.com"}
+
+    assert rules.classify("الاغنيه اللي بعدها").slots == {"action": "next"}
+    assert rules.classify("الاغنيه اللي فاتت").slots == {"action": "previous"}
 
 
 def test_quoted_write_content() -> None:

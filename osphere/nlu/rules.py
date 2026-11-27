@@ -34,6 +34,15 @@ _SITE_ALIASES = {
     "stack overflow": "https://stackoverflow.com",
     "stackoverflow": "https://stackoverflow.com",
     "whatsapp": "https://web.whatsapp.com",
+    "twitter": "https://twitter.com",
+    "x": "https://x.com",
+    "instagram": "https://www.instagram.com",
+    "linkedin": "https://www.linkedin.com",
+    "tiktok": "https://www.tiktok.com",
+    "amazon": "https://www.amazon.com",
+    "wikipedia": "https://www.wikipedia.org",
+    "reddit": "https://www.reddit.com",
+    "netflix": "https://www.netflix.com",
 }
 
 # --- normalisation -----------------------------------------------------------
@@ -122,9 +131,10 @@ _ARABIC_ALIASES = {
     "دور على": "find",
     "دور علي": "find",
     "في": "in",
-    "الى": "to",
+    "الي": "to",
     # rename / copy
-    "اعادة تسمية": "rename",
+    "اعاده تسميه": "rename",
+    "اعد تسميه": "rename",
     "غير اسم": "rename",
     "انسخ": "copy",
     # system info
@@ -153,6 +163,54 @@ _ARABIC_ALIASES = {
     "الاغنيه": "song",
     "الاغنيه التاليه": "next song",
     "المسار التالي": "next track",
+    # everyday phrasings ("كم الساعة", "افتح جوجل", "اعرض لستة الملفات" …)
+    "الساعه": "time",
+    "جوجل": "google",
+    "يوتيوب": "youtube",
+    "فيسبوك": "facebook",
+    "جيميل": "gmail",
+    "جيت هاب": "github",
+    "تويتر": "twitter",
+    "انستجرام": "instagram",
+    "لينكد ان": "linkedin",
+    "تيك توك": "tiktok",
+    "امازون": "amazon",
+    "ويكيبيديا": "wikipedia",
+    "ريديت": "reddit",
+    "نتفليكس": "netflix",
+    "واتساب": "whatsapp",
+    "لسته الملفات": "list files",
+    "قايمه الملفات": "list files",
+    "اكتب ملف": "create file",
+    "الملف": "file",
+    "المجلد": "folder",
+    "الفولدر": "folder",
+    "المحرر": "editor",
+    "مساحه الديسك": "disk space",
+    "مساحه القرص": "disk space",
+    "مساحه فاضيه": "free space",
+    "ديسك": "disk",
+    "الاي بي": "ip address",
+    "اي بي": "ip address",
+    "نظام التشغيل": "system info",
+    "البروسيس": "processes",
+    "البرامج الشغاله": "running processes",
+    "صور الشاشه": "screenshot",
+    "عايز مساعده": "help",
+    "محتاج مساعده": "help",
+    "ايه اللي تقدر تعمله": "what can you do",
+    "بتعرف تعمل ايه": "what can you do",
+    "الاوامر": "commands",
+    "ابحث ليا عن": "search for",
+    "ابحث لي عن": "search for",
+    "بحث ليا عن": "search for",
+    "دورلي علي": "find",
+    "دور لي علي": "find",
+    "اللي بعدها": "next",
+    "اللي فاتت": "previous",
+    "اللي جاي": "next",
+    "كمل": "play",
+    "ل": "to",
 }
 
 _SORTED_ALIASES = sorted(_ARABIC_ALIASES.items(), key=lambda kv: -len(kv[0]))
@@ -196,6 +254,7 @@ _INTENT_WORDS = {
     Intent.DELETE: re.compile(r"\b(?:delete|remove|erase|trash)\b"),
     Intent.LIST_FILES: re.compile(
         r"\b(?:list|show)(?: me)?(?: all)?(?: the)? (?:files|folder contents|directory contents|contents)\b"
+        r"|\b(?:list|show)\b.*\bfiles\b"
         r"|\bwhat(?:'s| is) in (?:this|the|my) (?:folder|directory)\b|\bls\b"
     ),
     Intent.SHOW_CWD: re.compile(

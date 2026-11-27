@@ -148,10 +148,16 @@ check — do not use it on a shared network.
 | "shutdown" / "restart" | `SHUTDOWN` / `REBOOT` | `systemctl poweroff` / `reboot` ⚠️ |
 
 Arabic phrasings work through an alias layer: "افتح المتصفح", "اعمل فولدر اسمه
-Projects", "اعرض الملفات", "اقرأ notes.txt", "اكتب hello في notes.txt",
-"ابحث عن python", "غير اسم a to b", "انسخ a to b", "دور على notes",
-"البطارية", "الذاكرة", "الشبكة", "السطوع", "شغل الموسيقى", "اقفل كروم",
+Projects", "اعرض الملفات", "قائمة الملفات", "اقرأ notes.txt",
+"اكتب hello في notes.txt", "ابحث عن python", "غير اسم a to b",
+"اعادة تسمية notes.txt الى old.txt", "انسخ a to b", "دور على notes",
+"البطارية", "الذاكرة", "الشبكة", "الاي بي بتاعي", "مساحة الديسك",
+"السطوع", "شغل الموسيقى", "الاغنية اللي بعدها", "اقفل كروم", "كم الساعة",
 "التاريخ", "اقفل الشاشه", "اطفي الجهاز" …
+
+Note: the normaliser folds `ة → ه` and `ى → ي` (and drops hamza) before matching,
+so the alias keys are written in that folded form — that is what makes
+"كم الساعة" and "اعادة تسمية" match.
 
 Don't remember any of it? Just say **"help"** — `help` is a normal command and
 prints the whole list. It is also the first entry in that list, and the
@@ -229,7 +235,7 @@ by the same validators as the rule path. If anything fails, the rules win.
 
 ```bash
 pip install -r requirements-dev.txt
-python -m pytest            # 195 tests
+python -m pytest            # 211 tests
 ```
 
 The suite covers intent mapping (English + Arabic), name extraction with casing,

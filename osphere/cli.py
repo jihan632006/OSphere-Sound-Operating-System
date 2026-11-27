@@ -38,6 +38,9 @@ DEMO_PHRASES = [
     "shutdown",
     "اعرض الملفات",
     "اعمل فولدر اسمه Demo",
+    "كم الساعة",
+    "افتح جوجل",
+    "ابحث عن python",
     "open frobnitz",
 ]
 
